@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Voting Ketua OSIS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <header class="bg-indigo-700 text-white shadow">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">E-VOTING KETUA OSIS</h1>
+        <p class="text-xs text-indigo-200">Pemilihan Langsung, Aman & Rahasia</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="switchTab('voter')" id="btn-tab-voter"
+          class="px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-indigo-700 cursor-pointer">
+          Bilik Suara & Partisipasi
+        </button>
+        <button type="button" onclick="switchTab('admin')" id="btn-tab-admin"
+          class="px-3 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400 cursor-pointer">
+          Panel Admin (PIN)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+    <div id="alert-box" class="hidden p-4 rounded-xl text-sm font-medium"></div>
+
+    <!-- ================= TAB PESERTA ================= -->
+    <section id="section-voter" class="space-y-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Status Partisipasi Pemilih</span>
+          <h2 class="text-lg font-bold text-slate-900 mt-0.5">Rekap Kehadiran Suara Masuk</h2>
+          <p class="text-xs text-slate-500 mt-1">Perolehan suara tiap kandidat dirahasiakan hingga dibuka oleh admin.</p>
+          <p id="api-status-text" class="text-xs text-slate-400 mt-1">Menghubungkan ke server...</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3 text-center">
+            <div id="public-voted-count" class="text-2xl font-extrabold text-indigo-700">0</div>
+            <div class="text-xs text-slate-600">Sudah Memilih</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-center">
+            <div id="public-total-voters" class="text-2xl font-extrabold text-slate-800">0</div>
+            <div class="text-xs text-slate-600">Total DPT</div>
+          </div>
+          <div class="bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-3 text-center">
+            <div id="public-participation-rate" class="text-2xl font-extrabold text-emerald-700">0%</div>
+            <div class="text-xs text-slate-600">Partisipasi</div>
+          </div>
+          <button type="button" onclick="loadPublicSummary()"
+            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- Login Token -->
+      <div id="token-login-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <h2 class="text-lg font-bold text-slate-900">Masuk ke Bilik Suara</h2>
+        <p class="text-sm text-slate-600 mt-1">Masukkan kode token pemilih (contoh: <span class="font-mono font-semibold">OSIS01</span>).</p>
+        <div class="mt-4 flex flex-col sm:flex-row gap-3">
+          <input id="voter-token-input" type="text" placeholder="Masukkan kode token..."
+            onkeydown="if(event.key==='Enter') verifyToken()"
+            class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase" />
+          <button type="button" onclick="verifyToken()" id="btn-verify-token"
+            class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">
+            Verifikasi Token
+          </button>
+        </div>
+      </div>
+
+      <!-- Bilik Suara -->
+      <div id="voting-booth-card" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Token Terverifikasi</span>
+            <h2 class="text-xl font-bold text-slate-900 mt-2">Halo, <span id="active-voter-name">Pemilih</span>!</h2>
+            <p class="text-sm text-slate-600">Pilih salah satu kandidat Ketua OSIS lalu klik Kirim Suara.</p>
+          </div>
+          <button type="button" onclick="logoutVoter()" class="text-xs font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer">
+            Keluar / Ganti Token
+          </button>
+        </div>
+        <div id="candidates-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div class="pt-2 flex justify-end">
+          <button type="button" onclick="submitVote()" id="btn-submit-vote" disabled
+            class="px-6 py-3 rounded-xl bg-emerald-600 disabled:bg-slate-300 hover:bg-emerald-700 text-white font-bold transition cursor-pointer">
+            Kirim Suara Sekarang
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB ADMIN ================= -->
+    <section id="section-admin" class="hidden space-y-6">
+      <div id="admin-login-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-md mx-auto">
+        <h2 class="text-lg font-bold text-slate-900">Panel Admin / Panitia</h2>
+        <p class="text-sm text-slate-600 mt-1">Masukkan PIN Admin untuk melihat Quick Count per kandidat dan status kehadiran pemilih.</p>
+        <div class="mt-4 space-y-3">
+          <input id="admin-pin-input" type="password" placeholder="Masukkan PIN Admin"
+            onkeydown="if(event.key==='Enter') loadAdminDashboard()"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="button" onclick="loadAdminDashboard()" id="btn-admin-login"
+            class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">
+            Buka Panel Admin
+          </button>
+        </div>
+      </div>
+
+      <div id="admin-dashboard-content" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Hasil Quick Count & Status Pemilih</h2>
+            <p class="text-xs text-slate-500">Status hanya menampilkan sudah/belum memilih — pilihan kandidat tidak ditampilkan.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadAdminDashboard()" class="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-semibold cursor-pointer">
+              Refresh Data
+            </button>
+            <button type="button" onclick="lockAdmin()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer">
+              Kunci Panel
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <h3 class="font-bold text-slate-900 mb-4">Grafik Perolehan Suara Kandidat</h3>
+          <div class="max-w-2xl mx-auto">
+            <canvas id="quickCountChart"></canvas>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-3">
+            <h3 class="font-bold text-slate-900">Generate Token Pemilih Otomatis</h3>
+            <p class="text-xs text-slate-500">Buat kode token unik langsung dari web.</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Awalan Token</label>
+                <input id="gen-token-prefix" type="text" value="OSIS"
+                  class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Jumlah Token</label>
+                <input id="gen-token-count" type="number" value="20" min="1" max="500"
+                  class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+            </div>
+            <button type="button" onclick="generateTokensFromWeb()" id="btn-gen-tokens"
+              class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer">
+              Buat Token Sekarang
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-3">
+            <h3 class="font-bold text-slate-900">Tambah Pasangan Calon</h3>
+            <input id="new-cand-name" type="text" placeholder="Nama Paslon (cth: Paslon 03 - Andi & Rina)"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="new-cand-vision" type="text" placeholder="Visi singkat"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="new-cand-mission" type="text" placeholder="Misi utama"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="button" onclick="addCandidateFromWeb()" id="btn-add-cand"
+              class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer">
+              Simpan Kandidat Baru
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <h3 class="font-bold text-slate-900 mb-1">Rekap Status Kehadiran Pemilih</h3>
+          <p class="text-xs text-slate-500 mb-4">Hanya menampilkan status sudah/belum memilih (pilihan tetap rahasia).</p>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead class="sticky top-0 bg-white">
+                <tr class="border-b border-slate-200 text-slate-500">
+                  <th class="py-2.5 px-3">No</th>
+                  <th class="py-2.5 px-3">Kode Token</th>
+                  <th class="py-2.5 px-3">Keterangan</th>
+                  <th class="py-2.5 px-3">Status</th>
+                </tr>
+              </thead>
+              <tbody id="voter-status-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // GANTI DENGAN WEB APP URL GOOGLE APPS SCRIPT KAMU (berakhiran /exec):
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxNhHLMoXQNssuqzJOvfk7YizUf9HG91jaFFOZ2UT6leSIDASYf4t8JfrMSmlyoBpcVFg/exec';
+
+    let activeToken = '';
+    let selectedCandidateId = '';
+    let currentAdminPin = '';
+    let quickCountChartInstance = null;
+
+    window.addEventListener('error', (event) => {
+      showAlert(`Error JavaScript: ${event.message}`, 'error');
+    });
+
+    function isApiConfigured() {
+      return typeof API_URL === 'string' &&
+        API_URL.startsWith('https://script.google.com/macros/s/') &&
+        !API_URL.includes('GANTI_DENGAN_URL_KAMU');
+    }
+
+    function showAlert(message, type = 'info') {
+      const box = document.getElementById('alert-box');
+      const styles = {
+        info: 'bg-blue-50 text-blue-800 border border-blue-200',
+        success: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        error: 'bg-rose-50 text-rose-800 border border-rose-200'
+      };
+      box.className = `p-4 rounded-xl text-sm font-medium ${styles[type] || styles.info}`;
+      box.textContent = message;
+      box.classList.remove('hidden');
+    }
+
+    function hideAlert() {
+      document.getElementById('alert-box').classList.add('hidden');
+    }
+
+    function switchTab(tab) {
+      hideAlert();
+      const voterSec = document.getElementById('section-voter');
+      const adminSec = document.getElementById('section-admin');
+      const btnVoter = document.getElementById('btn-tab-voter');
+      const btnAdmin = document.getElementById('btn-tab-admin');
+
+      if (tab === 'admin') {
+        voterSec.classList.add('hidden');
+        adminSec.classList.remove('hidden');
+        btnAdmin.className = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-indigo-700 cursor-pointer';
+        btnVoter.className = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400 cursor-pointer';
+        if (currentAdminPin) {
+          document.getElementById('admin-login-card').classList.add('hidden');
+          document.getElementById('admin-dashboard-content').classList.remove('hidden');
+        } else {
+          document.getElementById('admin-login-card').classList.remove('hidden');
+          document.getElementById('admin-dashboard-content').classList.add('hidden');
+        }
+      } else {
+        adminSec.classList.add('hidden');
+        voterSec.classList.remove('hidden');
+        btnVoter.className = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-indigo-700 cursor-pointer';
+        btnAdmin.className = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400 cursor-pointer';
+        loadPublicSummary();
+      }
+    }
+
+    async function callApiGet(paramsObj) {
+      if (!isApiConfigured()) {
+        throw new Error('API_URL belum diganti dengan URL Web App Google Apps Script.');
+      }
+      const query = new URLSearchParams(paramsObj).toString();
+      const url = `${API_URL}?${query}`;
+      const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+      const rawText = await res.text();
+      try {
+        return JSON.parse(rawText);
+      } catch (e) {
+        throw new Error('Respon server bukan JSON. Pastikan deployment Apps Script diatur ke "Anyone" dan sudah di-deploy ulang.');
+      }
+    }
+
+    async function loadPublicSummary() {
+      const statusEl = document.getElementById('api-status-text');
+      try {
+        const data = await callApiGet({ action: 'publicSummary' });
+        if (!data.success) throw new Error(data.message || 'Gagal memuat ringkasan.');
+
+        document.getElementById('public-voted-count').textContent = data.votedCount ?? 0;
+        document.getElementById('public-total-voters').textContent = data.totalVoters ?? 0;
+        document.getElementById('public-participation-rate').textContent = `${data.participationRate ?? 0}%`;
+        statusEl.textContent = 'Terhubung ke Google Sheets';
+        statusEl.className = 'text-xs text-emerald-600 font-medium mt-1';
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.className = 'text-xs text-rose-600 font-medium mt-1';
+      }
+    }
+
+    async function verifyToken() {
+      hideAlert();
+      const token = document.getElementById('voter-token-input').value.trim().toUpperCase();
+      if (!token) {
+        showAlert('Masukkan kode token terlebih dahulu.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-verify-token');
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa...';
+
+      try {
+        const data = await callApiGet({ action: 'checkToken', token });
+        if (!data.valid) {
+          showAlert(data.message || 'Token tidak ditemukan di sheet Token.', 'error');
+          return;
+        }
+        if (data.alreadyVoted) {
+          showAlert('Token ini sudah digunakan untuk memilih.', 'error');
+          return;
+        }
+
+        activeToken = token;
+        selectedCandidateId = '';
+        document.getElementById('active-voter-name').textContent = data.voterName || token;
+
+        const candRes = await callApiGet({ action: 'candidates' });
+        renderCandidatesGrid(candRes.candidates || []);
+
+        document.getElementById('token-login-card').classList.add('hidden');
+        document.getElementById('voting-booth-card').classList.remove('hidden');
+        showAlert('Token valid. Silakan pilih kandidat Anda.', 'success');
+      } catch (err) {
+        showAlert(err.message || 'Gagal memverifikasi token.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Verifikasi Token';
+      }
+    }
+
+    function renderCandidatesGrid(candidates) {
+      const grid = document.getElementById('candidates-grid');
+      grid.innerHTML = '';
+
+      if (!candidates.length) {
+        grid.innerHTML = '<p class="text-sm text-slate-500 col-span-2">Belum ada data kandidat di sheet Kandidat.</p>';
+        return;
+      }
+
+      candidates.forEach(cand => {
+        const card = document.createElement('div');
+        card.id = `cand-card-${cand.id}`;
+        card.onclick = () => selectCandidate(cand.id);
+        card.className = 'cursor-pointer rounded-xl border-2 border-slate-200 hover:border-indigo-400 p-4 transition bg-slate-50';
+        card.innerHTML = `
+          <div class="font-bold text-base text-slate-900">${escapeHtml(cand.name)}</div>
+          <div class="text-xs font-semibold text-indigo-700 mt-2">Visi:</div>
+          <p class="text-sm text-slate-700 mt-0.5">${escapeHtml(cand.vision)}</p>
+          <div class="text-xs font-semibold text-indigo-700 mt-2">Misi:</div>
+          <p class="text-sm text-slate-700 mt-0.5">${escapeHtml(cand.mission)}</p>
+        `;
+        grid.appendChild(card);
+      });
+
+      document.getElementById('btn-submit-vote').disabled = true;
+    }
+
+    function selectCandidate(id) {
+      selectedCandidateId = String(id);
+      document.querySelectorAll('[id^="cand-card-"]').forEach(el => {
+        el.className = 'cursor-pointer rounded-xl border-2 border-slate-200 hover:border-indigo-400 p-4 transition bg-slate-50';
+      });
+      const activeCard = document.getElementById(`cand-card-${selectedCandidateId}`);
+      if (activeCard) {
+        activeCard.className = 'cursor-pointer rounded-xl border-2 border-indigo-600 p-4 transition bg-indigo-50 ring-2 ring-indigo-200';
+      }
+      document.getElementById('btn-submit-vote').disabled = false;
+    }
+
+    async function submitVote() {
+      if (!activeToken || !selectedCandidateId) return;
+      if (!confirm('Apakah Anda yakin dengan pilihan ini? Suara tidak dapat diubah.')) return;
+
+      const btn = document.getElementById('btn-submit-vote');
+      btn.disabled = true;
+      btn.textContent = 'Mengirim Suara...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'vote', token: activeToken, candidateId: selectedCandidateId })
+        });
+        const rawText = await res.text();
+        const data = JSON.parse(rawText);
+
+        if (data.success) {
+          showAlert('Terima kasih! Suara Anda telah tercatat secara rahasia.', 'success');
+          logoutVoter();
+          await loadPublicSummary();
+        } else {
+          showAlert(data.message || 'Gagal mengirim suara.', 'error');
+          btn.disabled = false;
+        }
+      } catch (err) {
+        showAlert('Gagal mengirim suara ke server.', 'error');
+        btn.disabled = false;
+      } finally {
+        btn.textContent = 'Kirim Suara Sekarang';
+      }
+    }
+
+    function logoutVoter() {
+      activeToken = '';
+      selectedCandidateId = '';
+      document.getElementById('voter-token-input').value = '';
+      document.getElementById('voting-booth-card').classList.add('hidden');
+      document.getElementById('token-login-card').classList.remove('hidden');
+    }
+
+    async function loadAdminDashboard() {
+      hideAlert();
+      const pin = (document.getElementById('admin-pin-input').value || currentAdminPin).trim();
+      if (!pin) {
+        showAlert('Masukkan PIN Admin terlebih dahulu.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-admin-login');
+      btn.disabled = true;
+      btn.textContent = 'Memverifikasi...';
+
+      try {
+        const data = await callApiGet({ action: 'adminDashboard', pin });
+        if (!data.success) {
+          showAlert(data.message || 'PIN Admin salah.', 'error');
+          return;
+        }
+
+        currentAdminPin = pin;
+        document.getElementById('admin-login-card').classList.add('hidden');
+        document.getElementById('admin-dashboard-content').classList.remove('hidden');
+
+        renderQuickCountChart(data.candidates || []);
+        renderVoterStatusTable(data.voterStatusList || []);
+        showAlert('Panel Admin berhasil dibuka.', 'success');
+      } catch (err) {
+        showAlert(err.message || 'Gagal membuka Panel Admin.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Buka Panel Admin';
+      }
+    }
+
+    async function generateTokensFromWeb() {
+      if (!currentAdminPin) return;
+      const prefix = document.getElementById('gen-token-prefix').value.trim() || 'OSIS';
+      const count = Number(document.getElementById('gen-token-count').value || 10);
+      const btn = document.getElementById('btn-gen-tokens');
+      btn.disabled = true;
+      btn.textContent = 'Membuat Token...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'generateTokens', pin: currentAdminPin, prefix, count })
+        });
+        const data = JSON.parse(await res.text());
+        if (data.success) {
+          showAlert(data.message, 'success');
+          await loadAdminDashboard();
+        } else {
+          showAlert(data.message || 'Gagal membuat token.', 'error');
+        }
+      } catch (err) {
+        showAlert('Terjadi kesalahan saat membuat token.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Buat Token Sekarang';
+      }
+    }
+
+    async function addCandidateFromWeb() {
+      if (!currentAdminPin) return;
+      const name = document.getElementById('new-cand-name').value.trim();
+      const vision = document.getElementById('new-cand-vision').value.trim();
+      const mission = document.getElementById('new-cand-mission').value.trim();
+      if (!name) return showAlert('Nama pasangan calon wajib diisi.', 'error');
+
+      const btn = document.getElementById('btn-add-cand');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'addCandidate', pin: currentAdminPin, name, vision, mission })
+        });
+        const data = JSON.parse(await res.text());
+        if (data.success) {
+          document.getElementById('new-cand-name').value = '';
+          document.getElementById('new-cand-vision').value = '';
+          document.getElementById('new-cand-mission').value = '';
+          showAlert(data.message, 'success');
+          await loadAdminDashboard();
+        } else {
+          showAlert(data.message || 'Gagal menambah kandidat.', 'error');
+        }
+      } catch (err) {
+        showAlert('Terjadi kesalahan saat menyimpan kandidat.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Simpan Kandidat Baru';
+      }
+    }
+
+    function lockAdmin() {
+      currentAdminPin = '';
+      document.getElementById('admin-pin-input').value = '';
+      document.getElementById('admin-dashboard-content').classList.add('hidden');
+      document.getElementById('admin-login-card').classList.remove('hidden');
+    }
+
+    function renderQuickCountChart(candidates) {
+      const ctx = document.getElementById('quickCountChart').getContext('2d');
+      const labels = candidates.map(c => c.name);
+      const votes = candidates.map(c => Number(c.votes || 0));
+      if (quickCountChartInstance) quickCountChartInstance.destroy();
+
+      quickCountChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{ label: 'Jumlah Suara', data: votes, backgroundColor: '#4f46e5', borderRadius: 8 }]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+    }
+
+    function renderVoterStatusTable(list) {
+      const tbody = document.getElementById('voter-status-tbody');
+      tbody.innerHTML = '';
+      list.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        const badge = item.hasVoted
+          ? '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Sudah Memilih</span>'
+          : '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Belum Memilih</span>';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-slate-500">${idx + 1}</td>
+          <td class="py-2.5 px-3 font-mono font-semibold text-indigo-700">${escapeHtml(item.token || '-')}</td>
+          <td class="py-2.5 px-3 text-slate-700">${escapeHtml(item.voterName || 'Pemilih')}</td>
+          <td class="py-2.5 px-3">${badge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&')
+        .replace(/</g, '<')
+        .replace(/>/g, '>')
+        .replace(/"/g, '"')
+        .replace(/'/g, ''');
+    }
+
+    loadPublicSummary();
+  </script>
+</body>
+</html>
